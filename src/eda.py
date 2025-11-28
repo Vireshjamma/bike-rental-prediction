@@ -1,5 +1,6 @@
 # ============================================================
-# 📌 Exploratory Data Analysis (EDA) — Bike Rental Dataset
+# 📌 Exploratory Data Analysis (EDA) for Bike Rental Dataset
+# File: hour.csv
 # ============================================================
 
 import pandas as pd
@@ -10,29 +11,14 @@ import os
 
 sns.set(style="whitegrid")
 
-# ============================================================
-# 📌 0. PATH CONFIGURATION
-# ============================================================
+# ==============================
+# 📌 LOAD DATA
+# ==============================
+df = pd.read_csv("../data/hour.csv")
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_PATH = os.path.normpath(os.path.join(BASE_DIR, "..", "data", "hour.csv"))
-PLOT_DIR = os.path.join(BASE_DIR, "plots")
-PROCESSED_DIR = os.path.normpath(os.path.join(BASE_DIR, "..", "data", "Processed"))
-
-os.makedirs(PLOT_DIR, exist_ok=True)
-os.makedirs(PROCESSED_DIR, exist_ok=True)
-
-print(f"\n📥 Loading dataset from: {DATA_PATH}")
-
-# ============================================================
-# 📌 1. LOAD DATA
-# ============================================================
-
-df = pd.read_csv(DATA_PATH)
-
-# ============================================================
-# 📌 2. BASIC DATA CHECKS
-# ============================================================
+# ==============================
+# 📌 1. BASIC DATA CHECKS
+# ==============================
 
 print("\n----- HEAD -----")
 print(df.head())
@@ -43,189 +29,215 @@ df.info()
 print("\n----- DESCRIBE -----")
 print(df.describe())
 
-print("\n----- UNIQUE VALUES -----")
+print("\n----- NUMBER OF UNIQUE VALUES -----")
 print(df.nunique())
 
 print("\n----- DUPLICATES -----")
 print(df.duplicated().sum())
+print("------------------------\n")
 
-# ============================================================
-# 📌 3. DATE PROCESSING
-# ============================================================
-
+# ==============================
+# 📌 2. DATE PROCESSING
+# ==============================
 df["dteday"] = pd.to_datetime(df["dteday"])
 df["year"] = df["dteday"].dt.year
 df["month"] = df["dteday"].dt.month
 df["weekday_name"] = df["dteday"].dt.day_name()
 
-print("\n📅 Date features extracted successfully.")
+print("Date Features Extracted Successfully!")
 
-# ============================================================
-# 📌 4. MISSING VALUES HANDLING
-# ============================================================
+# ==============================
+# 📌 3. HANDLE MISSING VALUES
+# ==============================
 
 print("\nMissing values before cleaning:\n", df.isnull().sum())
 
-num_cols = df.select_dtypes(include=["float64", "int64"]).columns
-
-for col in num_cols:
+for col in df.select_dtypes(include=["float64", "int64"]).columns:
     df[col] = df[col].fillna(df[col].median())
 
 print("\nMissing values after cleaning:\n", df.isnull().sum())
 
-# ============================================================
-# 📌 5. DISTRIBUTION & BOX PLOTS (Before Outlier Handling)
-# ============================================================
+# ==============================
+# 📌 4. Distribution Plots + Boxplots
+# ==============================
 
-numeric_cols = ["cnt", "weathersit", "hum", "windspeed", "registered","casual"]
+PLOT_DIR = "plots"
+os.makedirs(PLOT_DIR, exist_ok=True)
 
-print("\n📊 Saving distribution & boxplots BEFORE outlier handling...\n")
+numeric_cols = ["cnt", "temp", "hum", "windspeed", "weathersit", "registered"]
 
 for col in numeric_cols:
     plt.figure(figsize=(14, 5))
 
+    # Histogram
     plt.subplot(1, 2, 1)
     sns.histplot(df[col], kde=True)
-    plt.title(f"Distribution of {col} (Before)")
+    plt.title(f"Distribution of {col}")
+    plt.xlabel(col)
 
+    # Boxplot
     plt.subplot(1, 2, 2)
     sns.boxplot(x=df[col])
-    plt.title(f"Boxplot of {col} (Before)")
+    plt.title(f"Boxplot of {col}")
+    plt.xlabel(col)
 
     plt.tight_layout()
-    file_path = os.path.join(PLOT_DIR, f"{col}_Before.png")
-    plt.savefig(file_path)
+    filename = f"{PLOT_DIR}/{col}_Before_distribution_and_boxplot.png"
+    plt.savefig(filename)
     plt.close()
 
-# ============================================================
-# 📌 6. OUTLIER ANALYSIS — Count Before & After Handling
-# ============================================================
+    print(f"Saved: {filename}")
 
-print("\n================ OUTLIER ANALYSIS ================\n")
+# ==============================
+# 📌 5. Outlier Detection (Capping Method)
+# ==============================
 
-def count_outliers(series):
-    Q1, Q3 = series.quantile(0.25), series.quantile(0.75)
-    IQR = Q3 - Q1
-    lower, upper = Q1 - 1.5 * IQR, Q3 + 1.5 * IQR
-    return ((series < lower) | (series > upper)).sum()
-
-print("📌 Outliers BEFORE handling:")
-for col in numeric_cols:
-    before = count_outliers(df[col])
-    print(f" • {col}: {before} outliers")
-
-print("\nApplying Outlier Capping...\n")
-
-# ---- Outlier Capping ----
 def cap_outliers(column):
-    Q1, Q3 = df[column].quantile(0.25), df[column].quantile(0.75)
+    Q1 = df[column].quantile(0.25)
+    Q3 = df[column].quantile(0.75)
     IQR = Q3 - Q1
-    lower, upper = Q1 - 1.5 * IQR, Q3 + 1.5 * IQR
-    df[column] = np.clip(df[column], lower, upper)
+    
+    lower_limit = Q1 - 1.5 * IQR
+    upper_limit = Q3 + 1.5 * IQR
+
+    df[column] = np.where(
+        df[column] < lower_limit, lower_limit,
+        np.where(df[column] > upper_limit, upper_limit, df[column])
+    )
 
 for col in numeric_cols:
     cap_outliers(col)
 
-print("📌 Outliers AFTER handling:")
-for col in numeric_cols:
-    after = count_outliers(df[col])
-    print(f" • {col}: {after} outliers")
+print("\nOutlier capping completed.")
 
-print("\n✔ Outlier capping completed.\n")
-
-# ============================================================
-# 📌 7. DISTRIBUTION & BOXPLOTS (After Handling)
-# ============================================================
-
-print("📊 Saving distribution & boxplots AFTER outlier handling...\n")
+# ==============================
+# 📌 6. After Outlier Capping
+# ==============================
 
 for col in numeric_cols:
     plt.figure(figsize=(14, 5))
 
     plt.subplot(1, 2, 1)
     sns.histplot(df[col], kde=True)
-    plt.title(f"Distribution of {col} (After)")
+    plt.title(f"Distribution AFTER Capping — {col}")
 
     plt.subplot(1, 2, 2)
     sns.boxplot(x=df[col])
-    plt.title(f"Boxplot of {col} (After)")
+    plt.title(f"Boxplot AFTER Capping — {col}")
 
     plt.tight_layout()
-    file_path = os.path.join(PLOT_DIR, f"{col}_After.png")
-    plt.savefig(file_path)
+    filename = f"{PLOT_DIR}/{col}_After_distribution_and_boxplot.png"
+    plt.savefig(filename)
     plt.close()
 
-# ============================================================
-# 📌 8. PCA for Multicollinearity (NO sklearn)
-# ============================================================
+    print(f"Saved: {filename}")
 
-print("\n================ PCA Multicollinearity Check ================\n")
+# =========================================
+# 📌 7. MULTICOLLINEARITY USING PCA (NO SKLEARN)
+# =========================================
 
-df_encoded = pd.get_dummies(df, drop_first=True, dtype=float)
+print("\n================ MULTICOLLINEARITY USING PCA ================\n")
 
+df_encoded = pd.get_dummies(df, drop_first=True)
 X = df_encoded.drop(columns=["cnt"], errors="ignore")
-X = X.select_dtypes(include=["float64", "int64"])
+X = X.select_dtypes(include=["float64", "int64"]).copy()
 
+# Standardization
 X_std = (X - X.mean()) / X.std(ddof=0)
 X_std = X_std.fillna(0)
 
+# PCA using covariance matrix
 cov_matrix = np.cov(X_std.T)
 eigenvalues, eigenvectors = np.linalg.eigh(cov_matrix)
 
-idx = np.argsort(eigenvalues)[::-1]
-eigenvalues = eigenvalues[idx]
-eigenvectors = eigenvectors[:, idx]
+# Sort eigenvalues
+sorted_idx = np.argsort(eigenvalues)[::-1]
+eigenvalues = eigenvalues[sorted_idx]
+eigenvectors = eigenvectors[:, sorted_idx]
 
-cond_index = np.sqrt(eigenvalues.max() / np.maximum(eigenvalues, 1e-12))
+# Condition Index
+max_eig = np.max(eigenvalues)
+condition_index = np.sqrt(max_eig / np.where(eigenvalues == 0, 1e-12, eigenvalues))
 
+# PCA Table
 pca_results = pd.DataFrame({
     "PC": [f"PC{i+1}" for i in range(len(eigenvalues))],
     "Eigenvalue": eigenvalues,
-    "Explained Variance (%)": (eigenvalues / eigenvalues.sum()) * 100,
-    "Condition Index": cond_index
+    "Explained_Variance(%)": (eigenvalues / np.sum(eigenvalues)) * 100,
+    "Condition_Index": condition_index
 })
 
-pca_file = os.path.join(PLOT_DIR, "pca_results.csv")
-pca_results.to_csv(pca_file, index=False)
+print(pca_results)
 
-print(f"📁 PCA results saved: {pca_file}")
+pca_results.to_csv(f"{PLOT_DIR}/pca_multicollinearity_results.csv", index=False)
+print("\nSaved PCA results to:", f"{PLOT_DIR}/pca_multicollinearity_results.csv")
 
-# Loadings
-sqrt_eig = np.sqrt(eigenvalues)
-loadings = eigenvectors * sqrt_eig
-loadings_df = pd.DataFrame(loadings, index=X.columns, columns=[f"PC{i+1}" for i in range(len(eigenvalues))])
+# =========================================
+# 📌 PCA LOADINGS
+# =========================================
 
-loadings_file = os.path.join(PLOT_DIR, "pca_loadings.csv")
-loadings_df.to_csv(loadings_file)
+print("\n================ ACCURATE PCA LOADINGS ================\n")
 
-print(f"📁 PCA loadings saved: {loadings_file}")
+sqrt_eigen = np.sqrt(eigenvalues)
+loadings_matrix = eigenvectors * sqrt_eigen
 
-# ============================================================
-# 📌 9. CORRELATION HEATMAP
-# ============================================================
+loadings_df = pd.DataFrame(
+    loadings_matrix,
+    index=X.columns,
+    columns=[f"PC{i+1}" for i in range(len(eigenvalues))]
+)
+
+print(loadings_df.round(4))
+
+loadings_df.to_csv(f"{PLOT_DIR}/pca_loadings.csv")
+print("\nSaved PCA loadings to:", f"{PLOT_DIR}/pca_loadings.csv")
+
+# =========================================
+# 📌 8. CORRELATION HEATMAP
+# =========================================
+
+print("\n================ CORRELATION HEATMAP ================\n")
+
+numeric_df = df.select_dtypes(include=["float64", "int64"]).copy()
+corr_matrix = numeric_df.corr()
 
 plt.figure(figsize=(16, 12))
-sns.heatmap(df[numeric_cols].corr(), annot=True, cmap="coolwarm", linewidths=0.5)
-plt.title("Correlation Heatmap (Numeric Features)")
-heat_file = os.path.join(PLOT_DIR, "correlation_heatmap.png")
-plt.savefig(heat_file, dpi=300)
+sns.heatmap(
+    corr_matrix,
+    annot=True,
+    fmt=".2f",
+    cmap="coolwarm",
+    linewidths=0.5,
+    linecolor="grey",
+    cbar_kws={"shrink": 0.7}
+)
+plt.title("Correlation Heatmap — Bike Rental Dataset (hour.csv)", fontsize=18)
+plt.tight_layout()
+plt.savefig(f"{PLOT_DIR}/correlation_heatmap.png", dpi=300)
 plt.close()
 
-print(f"📁 Heatmap saved: {heat_file}")
+print("Saved Heatmap to:", f"{PLOT_DIR}/correlation_heatmap.png")
 
-# ============================================================
-# 📌 10. MIN–MAX NORMALIZATION
-# ============================================================
+# ==============================
+# 📌 10. MIN-MAX NORMALIZATION (NO sklearn)
+# ==============================
 
-df_norm = df.copy()
-norm_cols = ["temp", "hum", "windspeed", "registered"]
+processed_dir = "../data/Processed"
+os.makedirs(processed_dir, exist_ok=True)
 
-for col in norm_cols:
-    min_val, max_val = df_norm[col].min(), df_norm[col].max()
-    df_norm[col] = 0 if max_val == min_val else (df_norm[col] - min_val) / (max_val - min_val)
+feature_cols = ["temp", "hum", "windspeed", "registered"]
 
-norm_file = os.path.join(PROCESSED_DIR, "hour_normalized.csv")
-df_norm.to_csv(norm_file, index=False)
+df_minmax = df.copy()
 
-print(f"\n📁 Normalized dataset saved: {norm_file}")
-print("\n🎉 EDA Completed Successfully!")
+for col in feature_cols:
+    min_val = df_minmax[col].min()
+    max_val = df_minmax[col].max()
+    range_val = max_val - min_val
+
+    df_minmax[col] = 0 if range_val == 0 else (df_minmax[col] - min_val) / range_val
+
+output_path = f"{processed_dir}/hour_normalized.csv"
+df_minmax.to_csv(output_path, index=False)
+
+print("\nSaved normalized features (temp, hum, windspeed, registered).")
+print(f"File saved as: {output_path}")
