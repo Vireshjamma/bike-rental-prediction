@@ -222,3 +222,7 @@ This project is free to use for learning, academic projects, and portfolio work.
 
 
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> 7c1d6233dff295bc51a05abadf8c04e3d49b3c12
